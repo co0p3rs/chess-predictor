@@ -79,6 +79,18 @@ describe("UciEngine", () => {
     expect(transports).toHaveLength(1);
   });
 
+  it("configures threads only for multi-threaded engines", async () => {
+    const single = setup();
+    await single.engine.analyse(search());
+    expect(single.current().commands.some((c) => c.includes("name Threads"))).toBe(false);
+
+    const transport = new FakeTransport();
+    const threaded = new UciEngine(() => transport, { threads: 4 });
+    await threaded.analyse(search());
+    expect(transport.commands).toContain("setoption name Threads value 4");
+    expect(threaded.status.threads).toBe(4);
+  });
+
   it("sends the root position with the move history", async () => {
     const { engine, current } = setup();
     await engine.analyse(search(["e2e4", "e7e5"], { depth: 12, multipv: 3, timeLimit: 0.5 }));

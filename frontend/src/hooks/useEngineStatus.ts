@@ -6,6 +6,7 @@ const UNSUPPORTED: EngineSnapshot = {
   state: "error",
   name: null,
   error: "This browser cannot run Stockfish (WebAssembly or Web Workers are unavailable).",
+  threads: 1,
 };
 const noop = () => () => undefined;
 

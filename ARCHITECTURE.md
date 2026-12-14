@@ -78,16 +78,20 @@ There is deliberately no server-side storage: without accounts, any server copy 
 
 ## Stockfish in the browser
 
-The npm package `stockfish` (stockfish.js) provides Stockfish compiled to WebAssembly. The app uses the **lite single-threaded** build:
+The npm package `stockfish` (stockfish.js) provides Stockfish compiled to WebAssembly. The app ships two **lite** builds, each about 1.7 MB against roughly 100 MB for the full-network build:
 
-- about 1.8 MB (1.2 MB gzipped), against roughly 100 MB for the full-network build;
-- it needs no `SharedArrayBuffer`, so the host doesn't have to send cross-origin isolation headers (COOP/COEP), which GitHub Pages can't set.
+- **multi-threaded** (`stockfish-19-lite.js`): Stockfish's threads run as WebAssembly pthreads in nested workers sharing memory through `SharedArrayBuffer`. Browsers only provide that on cross-origin isolated pages, which needs `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` on the page and on the worker scripts;
+- **single-threaded** (`stockfish-19-lite-single.js`): needs no special headers.
 
-A small Vite plugin serves the engine files from `node_modules` during development and copies them, with the license, to `dist/engine/` in the build. The worker URL is derived from `import.meta.env.BASE_URL`, and the build uses relative paths (`base: "./"`), so the site works from any sub-path.
+`threadsAvailable()` picks the build at startup. When `crossOriginIsolated` is true it uses half the logical cores, at most 4, and sets `Threads` and a 64 MB hash; otherwise it uses one thread and 32 MB. Half the cores leaves room for the page, the second worker used by game review, and the rest of the system. On an 8-core laptop the threaded build searched about 2.9M nodes/s against 0.66M nodes/s single-threaded, reaching depth 19–21 in one second instead of 17–18.
+
+The isolation headers come from `frontend/public/_headers` on Cloudflare Pages (and Netlify), and from the Vite dev and preview servers locally. GitHub Pages can't set headers, so it gets the single-threaded build. The app loads nothing from other origins, so `require-corp` blocks nothing.
+
+A small Vite plugin serves the engine files from `node_modules` during development, with the isolation headers, and copies them, with the license, to `dist/engine/` in the build. The worker URL is derived from `import.meta.env.BASE_URL`, and the build uses relative paths (`base: "./"`), so the site works from any sub-path.
 
 `UciEngine` talks to the worker through a minimal `EngineTransport` interface (`send`, `onLine`, `onFailure`, `terminate`). The browser uses a Web Worker; tests use a scripted fake or the same WASM engine through its Node.js entry point.
 
-- **Startup** is lazy and shared: `uci`, then `setoption name Hash value 32`, then `isready`, each with a timeout. The engine starts loading when the page opens, so the first analysis rarely waits.
+- **Startup** is lazy and shared: `uci`, then `setoption name Threads` (multi-threaded build only) and `setoption name Hash`, then `isready`, each with a timeout. The engine starts loading when the page opens, so the first analysis rarely waits.
 - **Analysis** sends `setoption name MultiPV`, `isready`, `position fen <root> moves <...>` and `go movetime <ms> [depth <d>]`. The full move list is sent so Stockfish can see repetitions.
 - **Latest-wins scheduling:** starting a search sends `stop` to the running one, which then returns its best result so far marked as stopped. Searches still waiting in the queue are rejected with `SearchCancelledError`. Aborting a request's `AbortSignal` also sends `stop`.
 - **MultiPV lines** are kept per slot. Lines with bound scores are accepted, because when time runs out mid-iteration the final block marks the line being searched as a bound. A line that repeats another slot's root move replaces it, so stale lines from the previous depth can never show the same move twice.
@@ -150,12 +154,13 @@ The cache holds 256 entries in memory and is cleared when the page is reloaded.
 
 ## Deployment
 
-`npm run build` type-checks the app and the tests and produces `frontend/dist/`: `index.html`, hashed JS and CSS bundles, and `engine/` with the Stockfish script, the WASM binary and its license. The GitHub Actions workflow runs the test suite, builds, and publishes `dist/` to GitHub Pages. Any other static host works the same way.
+`npm run build` type-checks the app and the tests and produces `frontend/dist/`: `index.html`, hashed JS and CSS bundles, `engine/` with both Stockfish builds and the license, and `_headers` with the cross-origin isolation headers. Cloudflare Pages builds from the repository (root `frontend`, output `dist`) and applies `_headers`, so visitors get the multi-threaded engine. The GitHub Actions workflow runs the test suite, builds, and publishes the same `dist/` to GitHub Pages, which ignores `_headers` and serves the single-threaded engine.
 
 ## Engineering trade-offs
 
 - **Static site vs. server engine:** analysis is free to host and scales with visitors, and games never leave the device. The cost is a 1.2 MB download on first visit (then cached by the browser) and analysis strength limited by the visitor's CPU and the lite network.
-- **Single-threaded lite build:** works on every static host without special headers. A multi-threaded build would be faster but requires cross-origin isolation.
+- **Two engine builds:** the multi-threaded build is about 4× faster but needs cross-origin isolation; the single-threaded one works on any host. Shipping both costs 1.7 MB of hosting space, not download, because each visitor loads only one. With several threads Stockfish's search is no longer deterministic, so repeating a review can give slightly different numbers.
+- **Cross-origin isolation:** `require-corp` would block images, fonts or scripts from other sites that don't opt in. The app has none; adding any later needs CORP or CORS headers on them.
 - **chess.js plus custom geometry:** chess.js covers rules and SAN well but doesn't expose attack queries under modified occupancy, so SEE, pins and forks use a small mailbox board of their own.
 - **Value-based game lines:** every operation replays the line, which takes well under a millisecond for realistic games and keeps saved games verifiable on load.
 - **Heuristic tactics:** SEE and the fork rules are fast and explainable but static. They are labelled "heuristic" and cross-checked against Stockfish instead of being presented as conclusions.
@@ -174,7 +179,6 @@ The cache holds 256 entries in memory and is cleared when the page is reloaded.
 
 ## Possible improvements
 
-- Offer the multi-threaded engine where the host can send COOP/COEP headers (for example Cloudflare Pages with a `_headers` file), with the single-threaded build as fallback.
 - Add a service worker so the app and engine work offline after the first visit.
 - Optional sync between devices (for example through a user-chosen cloud file or an account system) on top of the existing backup format.
 - Store PGN variations as a move tree instead of a single line.

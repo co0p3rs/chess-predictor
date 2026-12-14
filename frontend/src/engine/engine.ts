@@ -14,6 +14,7 @@ export interface EngineSnapshot {
   state: EngineState;
   name: string | null;
   error: string | null;
+  threads: number;
 }
 
 export interface SearchRequest {
@@ -42,6 +43,8 @@ export class SearchCancelledError extends Error {
 
 export interface EngineOptions {
   hashMb?: number;
+  /** Search threads; only multi-threaded builds honour values above 1. */
+  threads?: number;
   initTimeoutMs?: number;
   /** Extra time allowed beyond the requested search time before the engine is considered hung. */
   searchSlackMs?: number;
@@ -63,7 +66,7 @@ interface ActiveSearch {
  */
 export class UciEngine {
   private transport: EngineTransport | null = null;
-  private snapshot: EngineSnapshot = { state: "idle", name: null, error: null };
+  private snapshot: EngineSnapshot;
   private readonly listeners = new Set<(snapshot: EngineSnapshot) => void>();
   private readyPromise: Promise<void> | null = null;
   private pendingReply: { token: string; resolve: () => void; reject: (error: Error) => void } | null = null;
@@ -76,7 +79,8 @@ export class UciEngine {
     private readonly createTransport: () => EngineTransport,
     options: EngineOptions = {},
   ) {
-    this.options = { hashMb: 32, initTimeoutMs: 30_000, searchSlackMs: 5_000, ...options };
+    this.options = { hashMb: 32, threads: 1, initTimeoutMs: 30_000, searchSlackMs: 5_000, ...options };
+    this.snapshot = { state: "idle", name: null, error: null, threads: this.options.threads };
   }
 
   get status(): EngineSnapshot {
@@ -115,6 +119,7 @@ export class UciEngine {
     transport.onFailure((message) => this.handleFailure(message));
 
     await this.request("uci", "uciok", this.options.initTimeoutMs);
+    if (this.options.threads > 1) transport.send(`setoption name Threads value ${this.options.threads}`);
     transport.send(`setoption name Hash value ${this.options.hashMb}`);
     await this.request("isready", "readyok", this.options.initTimeoutMs);
     this.setStatus({ state: "ready" });

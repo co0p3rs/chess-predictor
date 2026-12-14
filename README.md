@@ -58,7 +58,31 @@ The Stockfish integration tests load the same WebAssembly engine the browser use
 
 ## Deploying
 
-`npm run build` produces a fully static site in `frontend/dist/` (about 2.3 MB, of which 1.8 MB is the engine). It uses relative paths, so it works from any host and any sub-path, and it needs no special headers.
+`npm run build` produces a fully static site in `frontend/dist/` with two Stockfish builds (about 1.7 MB each). It uses relative paths, so it works from any host and any sub-path.
+
+The engine is multi-threaded when the host sends cross-origin isolation headers, and single-threaded otherwise:
+
+| Host | Headers | Engine |
+| --- | --- | --- |
+| Cloudflare Pages | set by `frontend/public/_headers` | up to 4 threads, roughly 4× faster on a typical laptop |
+| GitHub Pages | can't be set | single thread |
+
+The header bar shows the thread count when the multi-threaded engine is in use.
+
+### Cloudflare Pages (recommended)
+
+Cloudflare builds the site itself (the free plan allows 500 builds a month, without counting minutes) and serves the isolation headers from `frontend/public/_headers`.
+
+1. In the Cloudflare dashboard, open **Workers & Pages → Create → Pages → Connect to Git** and choose this repository.
+2. Build settings:
+   - **Framework preset:** None
+   - **Root directory:** `frontend`
+   - **Build command:** `npm run build`
+   - **Build output directory:** `dist`
+   - **Environment variable:** `NODE_VERSION` = `22`
+3. Save and deploy. Every push to `main` deploys again, and other branches get preview URLs.
+
+The site is then available at `https://<project>.pages.dev/`. To check the headers, open the site and run `crossOriginIsolated` in the browser console: it should print `true`.
 
 ### GitHub Pages
 
@@ -72,7 +96,14 @@ The site is then available at `https://<user>.github.io/<repository>/`.
 
 ### Other static hosts
 
-Any static host works (Cloudflare Pages, Netlify, an S3 bucket, nginx): build with `npm run build` in `frontend/` and publish `frontend/dist/`. The server must send `.wasm` files as `application/wasm`, which all common hosts do.
+Any static host works (Netlify, an S3 bucket, nginx): build with `npm run build` in `frontend/` and publish `frontend/dist/`. The server must send `.wasm` files as `application/wasm`, which all common hosts do. For the multi-threaded engine, configure it to send these headers on every file:
+
+```text
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+Netlify reads the same `_headers` file.
 
 ## Where games are stored
 

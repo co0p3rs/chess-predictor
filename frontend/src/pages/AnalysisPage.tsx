@@ -146,7 +146,7 @@ export function AnalysisPage() {
         <div className={`engine-pill ${engineState}`} title={engine.error ?? "Runs locally in this browser"}>
           <span className="dot" />
           {engineLabel}
-          {engine.state === "ready" && <span className="pill-meta">in browser</span>}
+          {engine.state === "ready" && <span className="pill-meta">in browser{engine.threads > 1 ? ` · ${engine.threads} threads` : ""}</span>}
         </div>
       </header>
 

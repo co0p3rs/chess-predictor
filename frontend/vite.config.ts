@@ -7,9 +7,17 @@ import { defineConfig, type Plugin } from "vitest/config";
 const require = createRequire(import.meta.url);
 const stockfishDir = dirname(require.resolve("stockfish/package.json"));
 const ENGINE_FILES: Record<string, { source: string; type: string }> = {
-  "engine/stockfish-19-lite-single.js": { source: join(stockfishDir, "bin/stockfish-19-lite-single.js"), type: "text/javascript" },
-  "engine/stockfish-19-lite-single.wasm": { source: join(stockfishDir, "bin/stockfish-19-lite-single.wasm"), type: "application/wasm" },
   "engine/COPYING.txt": { source: join(stockfishDir, "Copying.txt"), type: "text/plain" },
+};
+for (const flavour of ["stockfish-19-lite", "stockfish-19-lite-single"]) {
+  ENGINE_FILES[`engine/${flavour}.js`] = { source: join(stockfishDir, `bin/${flavour}.js`), type: "text/javascript" };
+  ENGINE_FILES[`engine/${flavour}.wasm`] = { source: join(stockfishDir, `bin/${flavour}.wasm`), type: "application/wasm" };
+}
+
+/** Cross-origin isolation enables SharedArrayBuffer and so the multi-threaded engine; production sets these in public/_headers. */
+const ISOLATION_HEADERS = {
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Embedder-Policy": "require-corp",
 };
 
 /** Serves the Stockfish worker in development and emits it (with its GPL license) into the build. */
@@ -21,6 +29,8 @@ function stockfishEngine(): Plugin {
         const path = (req.url ?? "").split("?")[0]?.replace(/^\//, "") ?? "";
         const file = ENGINE_FILES[path];
         if (!file) return next();
+        // A worker script must carry COEP itself, or the isolated page refuses to start it.
+        for (const [name, value] of Object.entries(ISOLATION_HEADERS)) res.setHeader(name, value);
         res.setHeader("Content-Type", file.type);
         res.end(readFileSync(file.source));
       });
@@ -41,10 +51,12 @@ export default defineConfig({
     host: "localhost",
     port: 5173,
     strictPort: true,
+    headers: ISOLATION_HEADERS,
   },
   preview: {
     host: "localhost",
     port: 4173,
+    headers: ISOLATION_HEADERS,
   },
   test: {
     include: ["tests/**/*.test.ts"],
