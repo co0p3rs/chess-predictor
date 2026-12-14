@@ -82,7 +82,9 @@ Cloudflare builds the site itself (the free plan allows 500 builds a month, with
    - **Environment variable:** `NODE_VERSION` = `22`
 3. Save and deploy. Every push to `main` deploys again, and other branches get preview URLs.
 
-The site is then available at `https://<project>.pages.dev/`. To check the headers, open the site and run `crossOriginIsolated` in the browser console: it should print `true`.
+The site is then available at `https://<project>.pages.dev/`.
+
+Alternatively, create a **Worker** connected to the repository (root directory `frontend`, build command `npm run build`, deploy command `npx wrangler deploy`). `frontend/wrangler.jsonc` publishes `dist/` as static assets, and Workers apply the same `_headers` file. The Worker name in the dashboard must match `name` in `wrangler.jsonc`. The site is then at `https://chess-predictor.<account>.workers.dev/`. To check the headers, open the site and run `crossOriginIsolated` in the browser console: it should print `true`.
 
 ### GitHub Pages
 
