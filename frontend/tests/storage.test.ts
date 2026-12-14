@@ -8,6 +8,7 @@ import {
   openGameStore,
   parseBackup,
   recordFromLine,
+  renameRecord,
 } from "../src/storage/gameStore";
 import type { GameMeta, StoredGame } from "../src/types/chess";
 
@@ -27,6 +28,15 @@ describe("game records", () => {
 
   it("gives untitled games a default title", () => {
     expect(recordFromLine(lineOf([]), { ...META, title: " " }).title).toMatch(/^Game · /);
+  });
+
+  it("renames a record and ignores blank or unchanged titles", () => {
+    const game = recordFromLine(lineOf(["e2e4"]), META, undefined, new Date("2026-01-01T10:00:00Z"));
+    const renamed = renameRecord(game, "  Sicilian practice  ");
+    expect(renamed).toEqual({ ...game, title: "Sicilian practice" });
+    expect(renameRecord(game, "   ")).toBeNull();
+    expect(renameRecord(game, "Club game")).toBeNull();
+    expect(renameRecord(game, "x".repeat(500))?.title).toHaveLength(120);
   });
 });
 

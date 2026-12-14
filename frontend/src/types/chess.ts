@@ -1,3 +1,5 @@
+import type { StoredReview } from "../analysis/review";
+
 export type Color = "white" | "black";
 
 export interface PositionRequest {
@@ -193,6 +195,7 @@ export interface StoredGame {
   move_count: number;
   created_at: string;
   updated_at: string;
+  review?: StoredReview;
 }
 
 export interface GameMeta {

@@ -7,6 +7,7 @@ import { EvaluationBar } from "../components/EvaluationBar";
 import { GameControls } from "../components/GameControls";
 import { GameDetailsModal } from "../components/GameDetailsModal";
 import { GameLibraryPanel } from "../components/GameLibraryPanel";
+import { GameReviewPanel } from "../components/GameReviewPanel";
 import { CloseIcon } from "../components/Icons";
 import { ImportExportModal } from "../components/ImportExportModal";
 import { MoveHistory } from "../components/MoveHistory";
@@ -15,6 +16,7 @@ import { ENGINE_SOURCE_URL } from "../engine/stockfish";
 import { useAnalysis } from "../hooks/useAnalysis";
 import { useEngineStatus } from "../hooks/useEngineStatus";
 import { useGame } from "../hooks/useGame";
+import { useGameReview } from "../hooks/useGameReview";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { usePersistentGame } from "../hooks/usePersistentGame";
 import { defaultTitle } from "../storage/gameStore";
@@ -53,6 +55,9 @@ export function AnalysisPage() {
   const [orientation, setOrientation] = useLocalStorage<Color>("orientation", "white");
   const [settings, setSettings] = useLocalStorage<AnalysisSettings>("analysis-settings", DEFAULT_SETTINGS);
   const { analysis, previous, loading, error: analysisError, refresh } = useAnalysis(game.viewPosition, settings);
+  const [reviewSpeed, setReviewSpeed] = useLocalStorage<number>("review-speed", 0.5);
+  const review = useGameReview(library.activeId, game.game, library.review, library.saveReview);
+  const reviewMarks = useMemo(() => new Map(review.report?.moves.map((move) => [move.ply, move.classification])), [review.report]);
 
   const [hoverMove, setHoverMove] = useState<string | null>(null);
   const [hoverFinding, setHoverFinding] = useState<TacticalFinding | null>(null);
@@ -215,6 +220,7 @@ export function AnalysisPage() {
             onNew={() => library.startNew()}
             onOpen={(id) => void library.open(id)}
             onDelete={(id) => void library.remove(id)}
+            onRename={(id, title) => void library.rename(id, title)}
             onExportBackup={library.exportBackup}
             onImportBackup={library.importBackup}
           />
@@ -232,7 +238,22 @@ export function AnalysisPage() {
             onPlayMove={(uci) => game.makeMove(uci)}
             onRetry={refresh}
           />
-          <MoveHistory game={line} viewPly={viewPly} onSelect={navigate} />
+          <GameReviewPanel
+            report={review.report}
+            running={review.running}
+            progress={review.progress}
+            error={review.error}
+            totalPlies={line.ply}
+            speed={reviewSpeed}
+            reviewedSpeed={review.timeLimit}
+            pending={review.pending(reviewSpeed)}
+            viewPly={viewPly}
+            onSpeedChange={setReviewSpeed}
+            onStart={() => review.start(reviewSpeed)}
+            onCancel={review.cancel}
+            onSelectPly={navigate}
+          />
+          <MoveHistory game={line} viewPly={viewPly} onSelect={navigate} marks={reviewMarks} />
           <TacticsPanel analysis={analysis} onHoverFinding={setHoverFinding} />
         </aside>
       </main>

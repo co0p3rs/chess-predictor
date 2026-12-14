@@ -34,6 +34,7 @@ Chess Predictor is a static single-page application. Everything runs in the visi
 | `engine/engine.ts` | `UciEngine`: engine lifecycle, latest-wins scheduling, watchdog, crash recovery | interpret results |
 | `engine/stockfish.ts` | Create the shared engine from the bundled worker script, or report that the browser can't run it | |
 | `analysis/analyse.ts` | Combine rules, tactics, cache and engine into one response, with progressive updates | hold UI state |
+| `analysis/review.ts` | Whole-game review: run the engine over every position, label moves, compute accuracy | hold UI state |
 | `analysis/explain.ts` | Turn engine and tactical data into sentences | compute chess facts |
 | `storage/gameStore.ts` | Persist game records; validate and merge backups | hold UI state |
 | `hooks/` | Connect the modules to React state | contain chess logic |
@@ -61,7 +62,8 @@ StoredGame {
   title, white, black, event
   initial_fen, moves            the line: the source of truth
   result, move_count            denormalised for the list
-  created_at, updated_at        ISO-8601
+  created_at, updated_at        ISO-8601; renaming keeps updated_at, so the list order follows play
+  review?                       saved game review (see "Game review")
 }
 ```
 
@@ -102,6 +104,20 @@ A small Vite plugin serves the engine files from `node_modules` during developme
 7. Stale updates are rejected three ways: the previous search is aborted (stopping the engine at once), every update is checked against a monotonically increasing request id, and results are stored with their position key and shown only while that key matches the viewed position.
 
 Analysis settings are clamped to at most 20 s, depth 40 and 5 lines.
+
+## Game review
+
+`analysis/review.ts` reviews the whole game; `useGameReview` runs it and `GameReviewPanel` shows it.
+
+1. **Engine.** Each run creates a second `UciEngine` in its own worker, so live analysis of the viewed position keeps working, and terminates it when done.
+2. **Positions.** Every position of the line is searched in order with a fixed time (0.2, 0.5 or 1.5 s) and MultiPV 1. The stored result is the evaluation from White's perspective, the best move and the depth. A final position that ends the game (checkmate, automatic draw) is scored from the result without the engine.
+3. **Win percentage.** Evaluations become White's win percentage with the same logistic curve as the evaluation bar. As in Lichess, evaluations are capped at ±10 pawns and a forced mate counts as the cap, so "mate in 3" and "mate in 5" aren't treated as a large difference.
+4. **Move verdicts.** For each move the drop in the mover's win percentage gives:
+   - the move accuracy, with the Lichess formula `103.1668·e^(−0.04354·drop) − 3.1669 + 1`, clamped to 0–100;
+   - the label: *best* when the move matches the engine's choice, otherwise *inaccuracy*, *mistake* or *blunder* for drops of at least 5, 10 or 15 points (Lichess's 0.1 / 0.2 / 0.3 in winning-chance units), else *good*.
+5. **Game accuracy** per side, as in Lichess: the average of a volatility-weighted mean and the harmonic mean of that side's move accuracies. The weights are the standard deviation of the win percentage in a sliding window (size `clamp(positions / 10, 2, 8)`, weights clamped to 0.5–12), so moves in sharp phases count more and a single blunder isn't averaged away.
+
+The review is stored with the game (`StoredGame.review`: time per position, the analysed move list and the per-position results). On display, and when a run starts, only the leading positions whose moves still match the game are used. After new moves, or after a move replaced the end of the game, a run analyses just the remaining positions. Partial results are saved every 10 positions and when stopped, so a closed tab loses at most a few positions. Backups carry reviews; a malformed review in a backup file is dropped while the game itself is kept.
 
 ## Data structures and algorithms
 
@@ -149,6 +165,7 @@ The cache holds 256 entries in memory and is cleared when the page is reloaded.
 
 - Games are per browser and device; clearing site data deletes them unless a backup was downloaded.
 - The lite network is weaker than full Stockfish, and analysis speed depends on the device. On phones, long analysis times use noticeable battery.
+- Game review uses short fixed searches with the lite network, so labels and accuracy can differ from sites that analyse deeper on servers. Each position is searched independently, so search noise can occasionally label a reasonable move an inaccuracy; "Deep" reduces this.
 - Tactical detection is static: no discovered attacks, deflection, overloading, zwischenzug, relative pins (to the queen), or promotion tactics. SEE ignores en passant on the target square.
 - "Captured pieces" for imported positions is derived from the standard starting material, so it is approximate after promotions or for composed positions.
 - Engine analysis covers the main line only; PGN variations and comments are discarded on import.
@@ -160,6 +177,5 @@ The cache holds 256 entries in memory and is cleared when the page is reloaded.
 - Offer the multi-threaded engine where the host can send COOP/COEP headers (for example Cloudflare Pages with a `_headers` file), with the single-threaded build as fallback.
 - Add a service worker so the app and engine work offline after the first visit.
 - Optional sync between devices (for example through a user-chosen cloud file or an account system) on top of the existing backup format.
-- A batch "analyse game" job that annotates every ply with accuracy and blunder classification.
 - Store PGN variations as a move tree instead of a single line.
 - Component tests (Testing Library) and Playwright end-to-end tests against the fake engine.

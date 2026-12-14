@@ -1,10 +1,13 @@
 import { useEffect, useRef } from "react";
+import { MOVE_SYMBOLS, type MoveClass } from "../analysis/review";
 import type { GameState } from "../types/chess";
 
 interface MoveHistoryProps {
   game: GameState;
   viewPly: number;
   onSelect: (ply: number) => void;
+  /** Game review verdicts by ply. */
+  marks?: Map<number, MoveClass>;
 }
 
 interface Row {
@@ -31,7 +34,7 @@ function buildRows(game: GameState): Row[] {
   return rows;
 }
 
-export function MoveHistory({ game, viewPly, onSelect }: MoveHistoryProps) {
+export function MoveHistory({ game, viewPly, onSelect, marks }: MoveHistoryProps) {
   const activeRef = useRef<HTMLButtonElement | null>(null);
   const rows = buildRows(game);
 
@@ -42,13 +45,16 @@ export function MoveHistory({ game, viewPly, onSelect }: MoveHistoryProps) {
   const cell = (entry: Row["white"]) => {
     if (!entry) return <span className="move-cell empty">…</span>;
     const active = entry.ply === viewPly;
+    const mark = marks?.get(entry.ply);
+    const symbol = mark ? MOVE_SYMBOLS[mark] : undefined;
     return (
       <button
         ref={active ? activeRef : undefined}
-        className={`move-cell ${active ? "active" : ""} ${entry.ply > viewPly ? "future" : ""}`}
+        className={`move-cell ${active ? "active" : ""} ${entry.ply > viewPly ? "future" : ""} ${symbol ? mark : ""}`}
         onClick={() => onSelect(entry.ply)}
       >
         {entry.san}
+        {symbol && <span className="move-symbol">{symbol}</span>}
       </button>
     );
   };

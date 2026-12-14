@@ -18,7 +18,8 @@ There is no server: the rules, the tactical scan and Stockfish (compiled to WebA
 - Configurable analysis time, depth and number of lines
 - Tactical scan: attacked, undefended and hanging pieces, captures rated by static exchange, checks, mate-in-one and mate threats, forks and fork opportunities, absolute pins, and material balance. Each finding is labelled as rule-based or heuristic and cross-checked against the engine.
 - Plain-English explanations generated from engine output and the tactical scan
-- **My games:** every game is saved automatically after its first move, so you can keep several games going and come back to them days later. Games can be renamed, deleted, and exported to or restored from a JSON backup.
+- **Game review:** Stockfish checks every move of the game and labels inaccuracies (?!), mistakes (?) and blunders (??), with an accuracy score for each side, an evaluation graph and a list of key moments showing the better move. It runs in a separate engine worker, so live analysis keeps working, and it is saved with the game; after new moves only the new positions are analysed.
+- **My games:** every game is saved automatically after its first move, so you can keep several games going and come back to them days later. Games can be renamed from the list, deleted, and exported to or restored from a JSON backup.
 - Bounded LRU analysis cache that is aware of repetition and the fifty-move counter
 
 ## Requirements
@@ -49,7 +50,7 @@ npm run dev
 
 ```bash
 cd frontend
-npm test         # Vitest: rules, tactics, cache, engine client, analysis, storage, real Stockfish WASM
+npm test         # Vitest: rules, tactics, cache, engine client, analysis, game review, storage, real Stockfish WASM
 npm run build    # strict TypeScript check (app and tests) + production build
 ```
 
@@ -90,7 +91,8 @@ If IndexedDB is unavailable, games are kept in memory for the current tab and th
 - **Flipping:** press `F` or use the flip button.
 - **Candidate lines:** hover to preview the move as an arrow; click to play it.
 - **Tactical findings:** hover to highlight the squares involved. Green marks opportunities and red marks threats, from the side to move's perspective. "Heuristic" findings are static estimates and may miss deeper tactics.
-- **Games:** *New game* starts a fresh game; the current one is already saved. The pencil button edits the title and player names, which are also used in PGN export.
+- **Games:** *New game* starts a fresh game; the current one is already saved. The pencil next to a game in *My games* renames it (Enter saves, Esc cancels). The pencil under the board edits the open game's title and player names, which are also used in PGN export.
+- **Game review:** choose a depth (Quick 0.2 s, Standard 0.5 s or Deep 1.5 s per position) and press *Review game*. Click the graph or a key moment to jump to that position; the board then shows the engine's best move. The review can be stopped at any time and resumed later.
 
 ## Project structure
 
@@ -99,7 +101,7 @@ frontend/
   src/
     chess/             rules (chess.js wrapper, FEN/PGN, status), attack geometry, tactical scan
     engine/            UCI parsing, engine client (Web Worker), Stockfish loader
-    analysis/          analysis pipeline, explanations, LRU cache
+    analysis/          analysis pipeline, game review, explanations, LRU cache
     storage/           IndexedDB game store, backups
     hooks/             game state, persistence, analysis, engine status
     components/        board, evaluation bar, panels, dialogs

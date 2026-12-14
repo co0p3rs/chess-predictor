@@ -6,13 +6,15 @@ export const ENGINE_SOURCE_URL = "https://github.com/nmrugg/stockfish.js";
 
 let instance: UciEngine | null | undefined;
 
-export function getEngine(): UciEngine | null {
-  if (instance !== undefined) return instance;
-  if (typeof Worker === "undefined" || typeof WebAssembly === "undefined") {
-    instance = null;
-    return instance;
-  }
+/** A new engine in its own worker, or null when the browser can't run it. */
+export function createEngine(): UciEngine | null {
+  if (typeof Worker === "undefined" || typeof WebAssembly === "undefined") return null;
   const url = new URL(`${import.meta.env.BASE_URL}${ENGINE_FILE}`, window.location.href).href;
-  instance = new UciEngine(() => createWorkerTransport(url));
+  return new UciEngine(() => createWorkerTransport(url));
+}
+
+/** The engine shared by live analysis. */
+export function getEngine(): UciEngine | null {
+  if (instance === undefined) instance = createEngine();
   return instance;
 }

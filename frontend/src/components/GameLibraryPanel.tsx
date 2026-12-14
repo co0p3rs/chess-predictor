@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
+import { MAX_TITLE_LENGTH } from "../storage/gameStore";
 import type { StoredGame } from "../types/chess";
-import { DownloadIcon, PlusIcon, TrashIcon, UploadIcon } from "./Icons";
+import { DownloadIcon, EditIcon, PlusIcon, TrashIcon, UploadIcon } from "./Icons";
 
 interface GameLibraryPanelProps {
   games: StoredGame[];
@@ -10,6 +11,7 @@ interface GameLibraryPanelProps {
   onNew: () => void;
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
+  onRename: (id: string, title: string) => void;
   onExportBackup: () => Promise<string | null>;
   onImportBackup: (text: string) => Promise<{ imported: number; skipped: number; unchanged: number }>;
 }
@@ -17,8 +19,25 @@ interface GameLibraryPanelProps {
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 export function GameLibraryPanel(props: GameLibraryPanelProps) {
-  const { games, ready, persistent, activeId, onNew, onOpen, onDelete, onExportBackup, onImportBackup } = props;
+  const { games, ready, persistent, activeId, onNew, onOpen, onDelete, onRename, onExportBackup, onImportBackup } = props;
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ id: string; draft: string } | null>(null);
+
+  // Enter/Escape unmount the input, which then fires blur with the same draft; only the first finish counts.
+  const editClosed = useRef(true);
+
+  const startEditing = (game: StoredGame) => {
+    editClosed.current = false;
+    setConfirming(null);
+    setEditing({ id: game.id, draft: game.title });
+  };
+
+  const finishEditing = (save: boolean) => {
+    if (editClosed.current) return;
+    editClosed.current = true;
+    if (editing && save) onRename(editing.id, editing.draft);
+    setEditing(null);
+  };
   const [notice, setNotice] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -77,14 +96,31 @@ export function GameLibraryPanel(props: GameLibraryPanelProps) {
         <ul className="saved-list">
           {games.map((game) => (
             <li key={game.id} className={game.id === activeId ? "active" : ""}>
-              <button className="saved-main" onClick={() => onOpen(game.id)} aria-current={game.id === activeId ? "true" : undefined}>
-                <span className="saved-title">{game.title}</span>
-                <span className="saved-meta">
-                  {game.white} – {game.black} · {game.result} · {game.move_count} ply
-                </span>
-                <span className="saved-date">{dateFormat.format(new Date(game.updated_at))}</span>
-              </button>
-              {confirming === game.id ? (
+              {editing?.id === game.id ? (
+                <input
+                  className="saved-rename"
+                  value={editing.draft}
+                  maxLength={MAX_TITLE_LENGTH}
+                  autoFocus
+                  onFocus={(e) => e.currentTarget.select()}
+                  onChange={(e) => setEditing({ id: game.id, draft: e.target.value })}
+                  onBlur={() => finishEditing(true)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") finishEditing(true);
+                    else if (e.key === "Escape") finishEditing(false);
+                  }}
+                  aria-label="Game title"
+                />
+              ) : (
+                <button className="saved-main" onClick={() => onOpen(game.id)} aria-current={game.id === activeId ? "true" : undefined}>
+                  <span className="saved-title">{game.title}</span>
+                  <span className="saved-meta">
+                    {game.white} – {game.black} · {game.result} · {game.move_count} ply
+                  </span>
+                  <span className="saved-date">{dateFormat.format(new Date(game.updated_at))}</span>
+                </button>
+              )}
+              {editing?.id === game.id ? null : confirming === game.id ? (
                 <div className="confirm">
                   <button className="button danger small" onClick={() => { onDelete(game.id); setConfirming(null); }}>
                     Delete
@@ -94,9 +130,14 @@ export function GameLibraryPanel(props: GameLibraryPanelProps) {
                   </button>
                 </div>
               ) : (
-                <button className="icon-button small" onClick={() => setConfirming(game.id)} aria-label={`Delete ${game.title}`}>
-                  <TrashIcon />
-                </button>
+                <div className="saved-actions">
+                  <button className="icon-button small" onClick={() => startEditing(game)} title="Rename" aria-label={`Rename ${game.title}`}>
+                    <EditIcon />
+                  </button>
+                  <button className="icon-button small" onClick={() => setConfirming(game.id)} title="Delete" aria-label={`Delete ${game.title}`}>
+                    <TrashIcon />
+                  </button>
+                </div>
               )}
             </li>
           ))}

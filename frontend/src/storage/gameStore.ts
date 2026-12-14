@@ -1,3 +1,4 @@
+import { isStoredReview } from "../analysis/review";
 import { gameState } from "../chess/rules";
 import type { GameMeta, GameState, StoredGame } from "../types/chess";
 
@@ -119,7 +120,21 @@ export function recordFromLine(line: GameState, meta: GameMeta, existing?: Store
     move_count: line.ply,
     created_at: existing?.created_at ?? timestamp,
     updated_at: timestamp,
+    // Kept even when moves change: the part that still matches the line is reused.
+    ...(existing?.review ? { review: existing.review } : {}),
   };
+}
+
+export const MAX_TITLE_LENGTH = 120;
+
+/**
+ * The record with a new title, or null when the title is blank or unchanged. `updated_at` is kept so a
+ * rename doesn't reorder the list, which is sorted by the last move.
+ */
+export function renameRecord(game: StoredGame, title: string): StoredGame | null {
+  const next = title.trim().slice(0, MAX_TITLE_LENGTH);
+  if (!next || next === game.title) return null;
+  return { ...game, title: next };
 }
 
 export function metaOf(game: StoredGame): GameMeta {
@@ -175,6 +190,7 @@ export function parseBackup(text: string): { games: StoredGame[]; skipped: numbe
         move_count: state.ply,
         created_at: raw.created_at as string,
         updated_at: raw.updated_at as string,
+        ...(isStoredReview(raw.review) ? { review: raw.review } : {}),
       });
     } catch {
       skipped += 1;

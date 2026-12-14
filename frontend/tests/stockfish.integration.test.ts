@@ -2,8 +2,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { analysePosition } from "../src/analysis/analyse";
 import { LRUCache } from "../src/analysis/cache";
+import { buildReport, runReview } from "../src/analysis/review";
 import { UciEngine } from "../src/engine/engine";
-import { START_FEN } from "../src/chess/rules";
+import { gameState, START_FEN } from "../src/chess/rules";
 import type { EngineAnalysis } from "../src/types/chess";
 import { createNodeStockfishTransport } from "./helpers";
 
@@ -65,5 +66,20 @@ describe("Stockfish (WebAssembly)", () => {
     expect(result.tactics.mate_in_one).toEqual(["Qxf7#"]);
     expect(result.tactics.findings.find((f) => f.kind === "mate_in_one")?.engine_verdict).toBe("confirmed");
     expect(result.explanation.some((line) => line.toLowerCase().includes("checkmate"))).toBe(true);
+  });
+
+  it("reviews a game and flags the blunder that allows mate", async () => {
+    const line = gameState({ initial_fen: START_FEN, moves: ["e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g8f6", "h5f7"] });
+    const review = await runReview(line, undefined, { engine, timeLimit: 0.3 });
+    expect(review.positions).toHaveLength(8);
+    expect(review.positions[7]?.result).toBe("1-0");
+    expect(review.positions[6]?.mate).toBe(1);
+
+    const report = buildReport(line, review)!;
+    const nf6 = report.moves[5]!;
+    expect(nf6).toMatchObject({ san: "Nf6", classification: "blunder" });
+    expect(report.moves[6]).toMatchObject({ san: "Qxf7#", classification: "best" });
+    expect(report.counts.black.blunder).toBe(1);
+    expect(report.accuracy.white!).toBeGreaterThan(report.accuracy.black!);
   });
 });

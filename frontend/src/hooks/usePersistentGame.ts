@@ -7,8 +7,10 @@ import {
   openGameStore,
   parseBackup,
   recordFromLine,
+  renameRecord,
   type GameStore,
 } from "../storage/gameStore";
+import type { StoredReview } from "../analysis/review";
 import type { GameMeta, GameState, StoredGame } from "../types/chess";
 import { errorMessage, type GameController } from "./useGame";
 
@@ -182,6 +184,32 @@ export function usePersistentGame(game: GameController) {
     [line, currentKey, activate, write],
   );
 
+  const rename = useCallback(
+    async (id: string, title: string) => {
+      const isActive = id === active.current?.id;
+      const record = isActive ? active.current : await store?.get(id);
+      const renamed = record ? renameRecord(record, title) : null;
+      if (!renamed) return;
+      if (isActive) {
+        activate(renamed);
+        setMeta((current) => ({ ...current, title: renamed.title }));
+      }
+      await write(renamed);
+    },
+    [store, activate, write],
+  );
+
+  const saveReview = useCallback(
+    async (id: string, review: StoredReview) => {
+      const record = id === active.current?.id ? active.current : await store?.get(id);
+      if (!record) return;
+      const updated = { ...record, review };
+      if (id === active.current?.id) activate(updated);
+      await write(updated);
+    },
+    [store, activate, write],
+  );
+
   const remove = useCallback(
     async (id: string) => {
       if (!store) return;
@@ -231,6 +259,9 @@ export function usePersistentGame(game: GameController) {
     startNew,
     importGame,
     updateMeta,
+    rename,
+    saveReview,
+    review: games.find((g) => g.id === activeId)?.review,
     remove,
     open: openById,
     exportBackup,
